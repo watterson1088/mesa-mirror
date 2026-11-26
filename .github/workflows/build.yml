@@ -1,4 +1,3 @@
-
 name: Build PanVK (Android arm64)
 
 on:
@@ -47,6 +46,8 @@ jobs:
             -Dmesa-clc=enabled -Dinstall-mesa-clc=true \
             -Dprecomp-compiler=enabled -Dinstall-precomp-compiler=true \
             -Dgallium-drivers=panfrost -Dvulkan-drivers=panfrost \
+            -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+            -Dvalgrind=disabled -Dlibunwind=disabled -Dbuild-tests=false \
             2>&1 | tee /tmp/host.log
           ninja -C build-host install 2>&1 | tee -a /tmp/host.log
 
@@ -103,4 +104,3 @@ jobs:
           name: panvk-android-arm64
           path: build-android/src/panfrost/vulkan/*.so
           if-no-files-found: error
-          
