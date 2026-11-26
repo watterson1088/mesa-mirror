@@ -29,13 +29,24 @@ jobs:
           hash -r
           meson --version
 
+      - name: Restore host tools cache
+        id: hostcache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            host-install
+            ~/.cargo/bin/bindgen
+          key: host-tools-v1
+
       - name: Install bindgen
+        if: steps.hostcache.outputs.cache-hit != 'true'
         run: |
           cargo install bindgen-cli --locked
           bindgen --version
 
       # Stage 1: host tools (mesa_clc) needed for cross-compiling PanVK
       - name: Build host tools
+        if: steps.hostcache.outputs.cache-hit != 'true'
         env:
           LLVM_CONFIG: llvm-config-18
         run: |
@@ -51,6 +62,18 @@ jobs:
             2>&1 | tee /tmp/host.log
           ninja -C build-host install 2>&1 | tee -a /tmp/host.log
 
+      - name: Save host tools cache
+        if: steps.hostcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            host-install
+            ~/.cargo/bin/bindgen
+          key: host-tools-v1
+
+      - name: Add Rust Android target
+        run: rustup target add aarch64-linux-android
+
       - name: Create Android cross file
         run: |
           NDK=$ANDROID_NDK_LATEST_HOME
@@ -61,6 +84,7 @@ jobs:
           cpp = '$BIN/aarch64-linux-android35-clang++'
           ar = '$BIN/llvm-ar'
           strip = '$BIN/llvm-strip'
+          rust = ['rustc', '--target', 'aarch64-linux-android', '-C', 'linker=$BIN/aarch64-linux-android35-clang']
           pkg-config = 'pkg-config'
 
           [host_machine]
@@ -104,3 +128,4 @@ jobs:
           name: panvk-android-arm64
           path: build-android/src/panfrost/vulkan/*.so
           if-no-files-found: error
+          
