@@ -6,6 +6,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      LIBCLANG_PATH: /usr/lib/llvm-18/lib
     steps:
       - uses: actions/checkout@v4
 
@@ -30,6 +32,11 @@ jobs:
           pip3 install --break-system-packages "meson>=1.7.0"
           hash -r
           meson --version
+
+      - name: Install bindgen
+        run: |
+          cargo install bindgen-cli --locked
+          bindgen --version
 
       # Stage 1: host tools (mesa_clc) needed for cross-compiling PanVK
       - name: Build host tools
@@ -86,3 +93,4 @@ jobs:
           name: panvk-android-arm64
           path: build-android/src/panfrost/vulkan/*.so
           if-no-files-found: error
+          
