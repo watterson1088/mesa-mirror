@@ -1,3 +1,4 @@
+
 name: Build PanVK (Android arm64)
 
 on:
@@ -6,17 +7,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
     env:
       LIBCLANG_PATH: /usr/lib/llvm-18/lib
     steps:
       - uses: actions/checkout@v4
-
-      - name: Show repo contents (debug)
-        run: |
-          pwd
-          ls
-          git branch -a
-          ls meson.build
 
       - name: Install dependencies
         run: |
@@ -49,8 +46,9 @@ jobs:
             -Dllvm=enabled \
             -Dmesa-clc=enabled -Dinstall-mesa-clc=true \
             -Dprecomp-compiler=enabled -Dinstall-precomp-compiler=true \
-            -Dgallium-drivers=panfrost -Dvulkan-drivers=panfrost
-          ninja -C build-host install
+            -Dgallium-drivers=panfrost -Dvulkan-drivers=panfrost \
+            2>&1 | tee /tmp/host.log
+          ninja -C build-host install 2>&1 | tee -a /tmp/host.log
 
       - name: Create Android cross file
         run: |
@@ -84,8 +82,20 @@ jobs:
             -Dglx=disabled -Degl=disabled -Dgbm=disabled \
             -Dllvm=disabled -Dvalgrind=disabled -Dlibunwind=disabled \
             -Dbuild-tests=false \
-            -Dmesa-clc=system -Dprecomp-compiler=system
-          ninja -C build-android
+            -Dmesa-clc=system -Dprecomp-compiler=system \
+            2>&1 | tee /tmp/android.log
+          ninja -C build-android 2>&1 | tee -a /tmp/android.log
+
+      - name: Error summary
+        if: failure()
+        run: |
+          for f in /tmp/host.log /tmp/android.log; do
+            [ -f "$f" ] || continue
+            echo "===== $f ====="
+            grep -n -E "ERROR|error:|FAILED|not found" "$f" | tail -n 15
+            echo "----- last 15 lines -----"
+            tail -n 15 "$f"
+          done
 
       - name: Upload driver
         uses: actions/upload-artifact@v4
