@@ -1,0 +1,83 @@
+name: Build PanVK (Android arm64)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show repo contents (debug)
+        run: |
+          pwd
+          ls
+          git branch -a
+          ls meson.build
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config bison flex \
+            python3-mako python3-yaml python3-ply glslang-tools \
+            llvm-18-dev libclang-18-dev libclang-cpp18-dev libclc-18-dev \
+            libllvmspirvlib-18-dev libpolly-18-dev spirv-tools \
+            libexpat1-dev zlib1g-dev libdrm-dev libzstd-dev
+
+      # Stage 1: host tools (mesa_clc) needed for cross-compiling PanVK
+      - name: Build host tools
+        env:
+          LLVM_CONFIG: llvm-config-18
+        run: |
+          meson setup build-host \
+            -Dprefix=$PWD/host-install \
+            -Dbuildtype=release \
+            -Dllvm=enabled \
+            -Dmesa-clc=enabled -Dinstall-mesa-clc=true \
+            -Dprecomp-compiler=enabled -Dinstall-precomp-compiler=true \
+            -Dgallium-drivers=panfrost -Dvulkan-drivers=panfrost
+          ninja -C build-host install
+
+      - name: Create Android cross file
+        run: |
+          NDK=$ANDROID_NDK_LATEST_HOME
+          BIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
+          cat > android-aarch64.ini <<EOF
+          [binaries]
+          c = '$BIN/aarch64-linux-android35-clang'
+          cpp = '$BIN/aarch64-linux-android35-clang++'
+          ar = '$BIN/llvm-ar'
+          strip = '$BIN/llvm-strip'
+          pkg-config = 'pkg-config'
+
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8'
+          endian = 'little'
+          EOF
+
+      # Stage 2: the actual Android driver
+      - name: Build PanVK for Android
+        run: |
+          export PATH=$PWD/host-install/bin:$PATH
+          meson setup build-android \
+            --cross-file android-aarch64.ini \
+            -Dbuildtype=release -Dstrip=true \
+            -Dplatforms=android -Dplatform-sdk-version=35 \
+            -Dandroid-stub=true -Dandroid-libbacktrace=disabled \
+            -Dvulkan-drivers=panfrost -Dgallium-drivers= \
+            -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+            -Dllvm=disabled -Dvalgrind=disabled -Dlibunwind=disabled \
+            -Dbuild-tests=false \
+            -Dmesa-clc=system -Dprecomp-compiler=system
+          ninja -C build-android
+
+      - name: Upload driver
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-android-arm64
+          path: build-android/src/panfrost/vulkan/*.so
+          if-no-files-found: error
+          
