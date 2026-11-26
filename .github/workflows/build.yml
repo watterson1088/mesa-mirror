@@ -19,11 +19,17 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build pkg-config bison flex \
+          sudo apt-get install -y ninja-build pkg-config bison flex \
             python3-mako python3-yaml python3-ply glslang-tools \
             llvm-18-dev libclang-18-dev libclang-cpp18-dev libclc-18-dev \
             libllvmspirvlib-18-dev libpolly-18-dev spirv-tools \
             libexpat1-dev zlib1g-dev libdrm-dev libzstd-dev
+
+      - name: Install newer Meson
+        run: |
+          pip3 install --break-system-packages "meson>=1.7.0"
+          hash -r
+          meson --version
 
       # Stage 1: host tools (mesa_clc) needed for cross-compiling PanVK
       - name: Build host tools
@@ -80,4 +86,3 @@ jobs:
           name: panvk-android-arm64
           path: build-android/src/panfrost/vulkan/*.so
           if-no-files-found: error
-          
