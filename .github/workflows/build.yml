@@ -11,6 +11,7 @@ jobs:
         shell: bash
     env:
       LIBCLANG_PATH: /usr/lib/llvm-18/lib
+
     steps:
       - uses: actions/checkout@v4
 
@@ -36,7 +37,7 @@ jobs:
           path: |
             host-install
             ~/.cargo/bin/bindgen
-          key: host-tools-v1
+          key: host-tools-v2
 
       - name: Install bindgen
         if: steps.hostcache.outputs.cache-hit != 'true'
@@ -50,8 +51,9 @@ jobs:
         env:
           LLVM_CONFIG: llvm-config-18
         run: |
+          rm -rf build-host host-install
           meson setup build-host \
-            -Dprefix=$PWD/host-install \
+            -Dprefix="$PWD/host-install" \
             -Dbuildtype=release \
             -Dllvm=enabled \
             -Dmesa-clc=enabled -Dinstall-mesa-clc=true \
@@ -69,7 +71,7 @@ jobs:
           path: |
             host-install
             ~/.cargo/bin/bindgen
-          key: host-tools-v1
+          key: host-tools-v2
 
       - name: Add Rust Android target
         run: rustup target add aarch64-linux-android
@@ -77,7 +79,7 @@ jobs:
       - name: Create Android cross file
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
-          if [ -z "$NDK" ] && [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
+          if [ -z "$NDK" ] && [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
             NDK=$(ls -d "$ANDROID_SDK_ROOT/ndk"/* 2>/dev/null | sort -V | tail -n 1)
           fi
           [ -n "$NDK" ] && [ -d "$NDK" ] || { echo "NDK not found"; exit 1; }
@@ -97,8 +99,8 @@ jobs:
           pkg-config = 'pkg-config'
 
           [built-in options]
-          c_args = ['--sysroot=$SYSROOT', '-D__ANDROID_API__=35']
-          cpp_args = ['--sysroot=$SYSROOT', '-D__ANDROID_API__=35']
+          c_args = ['--sysroot=$SYSROOT', '-Wno-macro-redefined']
+          cpp_args = ['--sysroot=$SYSROOT', '-Wno-macro-redefined']
 
           [host_machine]
           system = 'android'
@@ -113,14 +115,16 @@ jobs:
       # Stage 2: the actual Android driver
       - name: Build PanVK for Android
         env:
-          BINDGEN_EXTRA_CLANG_ARGS: "--target=aarch64-linux-android35 --sysroot=${{ env.SYSROOT }} -I${{ env.SYSROOT }}/usr/include/aarch64-linux-android -I${{ env.SYSROOT }}/usr/include"
+          BINDGEN_EXTRA_CLANG_ARGS: "--target=aarch64-linux-android35 --sysroot=${{ env.SYSROOT }} -I${{ env.SYSROOT }}/usr/include/aarch64-linux-android -I${{ env.SYSROOT }}/usr/include -Wno-macro-redefined"
         run: |
           export PATH="$PWD/host-install/bin:$PATH"
+          rm -rf build-android
           meson setup build-android \
             --cross-file android-aarch64.ini \
             -Dbuildtype=release -Dstrip=true \
             -Dplatforms=android -Dplatform-sdk-version=35 \
             -Dandroid-stub=true -Dandroid-libbacktrace=disabled \
+            -Dzstd=disabled \
             -Dvulkan-drivers=panfrost -Dgallium-drivers= \
             -Dglx=disabled -Degl=disabled -Dgbm=disabled \
             -Dllvm=disabled -Dvalgrind=disabled -Dlibunwind=disabled \
